@@ -85,6 +85,38 @@ impl<'a> EventMatcher<'a> {
         events
     }
 
+    /// Render the matched events in sequence order as a Markdown timeline table for debugging
+    /// cross-contract invocations.
+    pub fn format_event_timeline(&self) -> String {
+        let events = self.matched();
+        if events.is_empty() {
+            return "(no events emitted)".to_string();
+        }
+        let mut out = String::from("| # | Contract | Topics | Data |\n|---|----------|--------|------|\n");
+        for (idx, event) in events.iter().enumerate() {
+            let contract_str = match &event.contract_id {
+                Some(id) => {
+                    let bytes = id.0.as_slice();
+                    format!(
+                        "{:02x}{:02x}{:02x}{:02x}..",
+                        bytes[0], bytes[1], bytes[2], bytes[3]
+                    )
+                }
+                None => "<system>".to_string(),
+            };
+            let topics = event_topics(event).join(", ");
+            let data = data_label(self.env, &event_data(event));
+            out.push_str(&format!(
+                "| {} | {} | {} | {} |\n",
+                idx + 1,
+                contract_str,
+                topics,
+                data
+            ));
+        }
+        out
+    }
+
     /// Which events this matcher reads, in the words a failure message uses.
     fn scope_label(&self) -> String {
         match self.events {
@@ -901,6 +933,11 @@ macro_rules! assert_event_emitted {
             None,
         );
     }};
+}
+
+/// Render a human-readable timeline table of all events emitted in the most recent invocation.
+pub fn render_event_timeline(env: &Env) -> String {
+    EventMatcher::new(env).format_event_timeline()
 }
 
 /// The events of several invocations, asserted over as one set.
@@ -2446,5 +2483,30 @@ Scope: most recent invocation
         EventMatcher::new(&env)
             .with_topics(["claim", "missing"])
             .assert_count(0);
+    }
+
+    #[test]
+    fn format_event_timeline_renders_multi_contract_sequence() {
+        let env = Env::default();
+        let first = emitter(&env);
+        let second = emitter(&env);
+        let from = Address::generate(&env);
+        let to = Address::generate(&env);
+
+        let mut log = EventLog::new(&env);
+        first.emit(&symbol_short!("init"));
+        log.collect();
+        second.emit_transfer(&from, &to, &250i128);
+        log.collect();
+
+        let timeline = log.matcher().format_event_timeline();
+        assert!(timeline.contains("| # | Contract | Topics | Data |"));
+        assert!(timeline.contains("| 1 |"));
+        assert!(timeline.contains("init"));
+        assert!(timeline.contains("| 2 |"));
+        assert!(timeline.contains("Transfer"));
+
+        let empty_env = Env::default();
+        assert_eq!(super::render_event_timeline(&empty_env), "(no events emitted)");
     }
 }

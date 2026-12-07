@@ -1,4 +1,12 @@
-# Soroban Testkit
+# Soroban Testkit Plus
+
+> **Derivative of [`stellar-crucible/soroban-testkit`](https://github.com/stellar-crucible/soroban-testkit)** (Apache License 2.0, original authors `Olasunkanmi975`, `Temmy2026`, and contributors — see [LICENSE](LICENSE)).
+
+### Derivative Enhancements (`soroban-testkit-plus`)
+- **TTL Extension Assertions (`assert_ttl_extended!` / `assert_min_ttl`):** Validates that Soroban contract calls bump storage entry TTLs to at least a required minimum ledger threshold (`crates/soroban-testkit-assert/src/storage.rs`).
+- **Multi-Contract Event Timeline Formatter (`EventMatcher::format_event_timeline` / `render_event_timeline`):** Prints a deterministic Markdown sequence table (`| # | Contract | Topics | Data |`) for debugging cross-contract Soroban calls (`crates/soroban-testkit-assert/src/events.rs`).
+
+---
 
 A comprehensive testing and debugging toolkit for [Soroban](https://developers.stellar.org/docs/smart-contracts) smart contracts on the Stellar network.
 

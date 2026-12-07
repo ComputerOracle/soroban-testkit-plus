@@ -238,6 +238,57 @@ impl<'a> StorageQuotaMatcher<'a> {
     }
 }
 
+/// Result returned by [`assert_min_ttl`] summarizing a TTL check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TtlCheckResult {
+    pub tier: StorageTier,
+    pub key: String,
+    pub observed_ttl: u32,
+    pub min_expected_ttl: u32,
+    pub passed: bool,
+}
+
+/// Assert that an observed Soroban storage entry TTL meets `min_expected_ttl`.
+///
+/// Returns a [`TtlCheckResult`] when satisfied, or panics with a diagnostic message
+/// naming `label`, the observed TTL, and the minimum expected ledger threshold.
+pub fn assert_min_ttl(observed_ttl: u32, min_expected_ttl: u32, label: &str) -> TtlCheckResult {
+    let passed = observed_ttl >= min_expected_ttl;
+    if !passed {
+        panic!(
+            "TTL extension assertion failed for `{label}`: observed TTL {observed_ttl} ledgers is below minimum expected {min_expected_ttl} ledgers"
+        );
+    }
+    TtlCheckResult {
+        tier: StorageTier::Persistent,
+        key: label.to_string(),
+        observed_ttl,
+        min_expected_ttl,
+        passed,
+    }
+}
+
+/// Assert that a Soroban storage entry's TTL was extended to at least `min_expected_ttl`.
+///
+/// # Examples
+/// ```rust,ignore
+/// assert_ttl_extended!(ttl_after, 17_280);
+/// assert_ttl_extended!(ttl_after, 17_280, "persistent:escrow");
+/// ```
+#[macro_export]
+macro_rules! assert_ttl_extended {
+    ($observed_ttl:expr, $min_expected_ttl:expr $(,)?) => {
+        $crate::storage::assert_min_ttl(
+            $observed_ttl,
+            $min_expected_ttl,
+            stringify!($observed_ttl),
+        )
+    };
+    ($observed_ttl:expr, $min_expected_ttl:expr, $label:expr $(,)?) => {
+        $crate::storage::assert_min_ttl($observed_ttl, $min_expected_ttl, $label)
+    };
+}
+
 /// Format a clean breakdown table showing tier counts, quotas, status, and keys.
 fn format_quota_table(inspections: &BTreeMap<StorageTier, TierInspection>) -> String {
     let mut out = String::new();
@@ -856,5 +907,22 @@ mod deletion_tests {
 
         assert_storage_empty!(&env, &account);
         assert_storage_key_deleted!(&env, &account, "count");
+    }
+
+    #[test]
+    fn assert_ttl_extended_passes_when_threshold_is_met() {
+        let res = crate::assert_ttl_extended!(17_280u32, 17_280u32, "persistent:vault");
+        assert!(res.passed);
+        assert_eq!(res.observed_ttl, 17_280);
+        assert_eq!(res.key, "persistent:vault");
+
+        let default_label = crate::assert_ttl_extended!(50_000u32, 10_000u32);
+        assert!(default_label.passed);
+    }
+
+    #[test]
+    #[should_panic(expected = "TTL extension assertion failed for `persistent:vault`")]
+    fn assert_ttl_extended_panics_when_ttl_is_too_low() {
+        crate::assert_ttl_extended!(1_000u32, 17_280u32, "persistent:vault");
     }
 }
